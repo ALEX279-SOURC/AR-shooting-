@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Tactical AR Laser Tag</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.10.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+  <style>
+    :root {
+      --neon: #00ff9d;
+      --cyan: #00e5ff;
+      --red: #ff2a5f;
+      --bg: #050a0f;
+      --panel: rgba(8, 18, 28, 0.85);
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      font-family: 'Courier New', monospace;
+    }
+
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--neon);
+    }
+
+    /* Camera & Fallback Radar Grid */
+    #cameraFeed {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      z-index: 1;
+      display: none;
+    }
+
+    #radarFallback {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      background:
+        radial-gradient(circle at center, rgba(0, 255, 157, 0.12) 0%, rgba(5, 10, 15, 0.96) 70%),
+        linear-gradient(rgba(0, 255, 157, 0.08) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 255, 157, 0.08) 1px, transparent 1px);
+      background-size: 100% 100%, 40px 40px, 40px 40px;
+    }
+
+    /* AI Tracking Canvas */
+    #aiCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    /* Muzzle Flash & Damage Vignette */
+    #flashOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 6;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(circle at center, rgba(255, 255, 255, 0.55), transparent 65%);
+      transition: opacity 0.06s ease-out;
+    }
+
+    .shake {
+      animation: recoilShake 0.12s ease-in-out;
+    }
+
+    @keyframes recoilShake {
+      0% { transform: translate(0, 0); }
+      25% { transform: translate(-4px, 5px); }
+      50% { transform: translate(4px, -3px); }
+      75% { transform: translate(-2px, 2px); }
+      100% { transform: translate(0, 0); }
+    }
+
+    /* Lobby Overlay */
+    #lobby {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(5, 10, 15, 0.92);
+      padding: 20px;
+    }
+
+    .lobby-card {
+      width: 100%;
+      max-width: 380px;
+      background: var(--panel);
+      border: 1px solid var(--neon);
+      border-radius: 10px;
+      padding: 22px;
+      box-shadow: 0 0 25px rgba(0, 255, 157, 0.2);
+    }
+
+    .lobby-card h1 {
+      margin: 0 0 6px;
+      font-size: 22px;
+      letter-spacing: 2px;
+      text-align: center;
+      color: var(--cyan);
+    }
+
+    .lobby-card p {
+      margin: 0 0 18px;
+      font-size: 12px;
+      text-align: center;
+      color: #8ab8a8;
+    }
+
+    .input-group {
+      margin-bottom: 12px;
+    }
+
+    .input-group label {
+      display: block;
+      font-size: 11px;
+      margin-bottom: 5px;
+      color: var(--cyan);
+    }
+
+    .input-group input {
+      width: 100%;
+      padding: 10px 12px;
+      background: #03070b;
+      border: 1px solid #1f4f46;
+      border-radius: 6px;
+      color: #fff;
+      font-size: 14px;
+      outline: none;
+    }
+
+    .input-group input:focus {
+      border-color: var(--neon);
+    }
+
+    .row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn {
+      width: 100%;
+      padding: 12px;
+      border: 1px solid var(--neon);
+      border-radius: 6px;
+      background: rgba(0, 255, 157, 0.14);
+      color: var(--neon);
+      font-weight: bold;
+      font-size: 13px;
+      letter-spacing: 1px;
+      cursor: pointer;
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+      background: rgba(0, 255, 157, 0.28);
+    }
+
+    .btn-cyan {
+      border-color: var(--cyan);
+      color: var(--cyan);
+      background: rgba(0, 229, 255, 0.12);
+    }
+
+    .btn-small {
+      padding: 8px 12px;
+      font-size: 11px;
+      width: auto;
+    }
+
+    /* HUD */
+    #hud {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      display: none;
+      pointer-events: none;
+    }
+
+    .hud-top {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .hud-box {
+      background: rgba(4, 12, 18, 0.72);
+      border: 1px solid rgba(0, 255, 157, 0.45);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 12px;
+      backdrop-filter: blur(4px);
+    }
+
+    .hp-bar {
+      width: 110px;
+      height: 8px;
+      background: #1a1a1a;
+      border: 1px solid var(--neon);
+      margin-top: 4px;
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .hp-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, var(--neon), var(--cyan));
+      transition: width 0.2s ease;
+    }
+
+    .ai-pill {
+      pointer-events: auto;
+      cursor: pointer;
+      border-color: var(--cyan);
+      color: var(--cyan);
+      font-weight: bold;
+    }
+
+    .ai-pill.off {
+      border-color: #777;
+      color: #aaa;
+    }
+
+    .ai-pill.locked {
+      border-color: var(--red);
+      color: var(--red);
+      box-shadow: 0 0 10px rgba(255, 42, 95, 0.5);
+    }
+
+    /* Kill Feed */
+    #killFeed {
+      position: absolute;
+      top: 72px;
+      left: 12px;
+      font-size: 11px;
+      color: #d8ffe9;
+      text-shadow: 0 0 6px #000;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    /* Center Crosshair */
+    #crosshair {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 56px;
+      height: 56px;
+      transform: translate(-50%, -50%);
+      transition: transform 0.1s ease;
+    }
+
+    .ch-ring {
+      position: absolute;
+      inset: 6px;
+      border: 2px solid var(--neon);
+      border-radius: 50%;
+      opacity: 0.85;
+      transition: border-color 0.12s, transform 0.12s;
+    }
+
+    .ch-dot {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 6px;
+      height: 6px;
+      transform: translate(-50%, -50%);
+      background: var(--neon);
+      border-radius: 50%;
+    }
+
+    #crosshair.locked .ch-ring {
+      border-color: var(--red);
+      transform: scale(1.18);
+      box-shadow: 0 0 14px rgba(255, 42, 95, 0.8);
+    }
+
+    #crosshair.locked .ch-dot {
+      background: var(--red);
+    }
+
+    /* Hit Marker */
+    #hitMarker {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 44px;
+      height: 44px;
+      transform: translate(-50%, -50%) rotate(45deg);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #hitMarker::before, #hitMarker::after {
+      content: '';
+      position: absolute;
+      background: var(--red);
+    }
+
+    #hitMarker::before {
+      top: 50%; left: 0; right: 0; height: 3px; transform: translateY(-50%);
+    }
+
+    #hitMarker::after {
+      left: 50%; top: 0; bottom: 0; width: 3px; transform: translateX(-50%);
+    }
+
+    #hitMarker.show {
+      opacity: 1;
+      transition: opacity 0.15s ease-out;
+    }
+
+    /* Solo Practice Floating Target */
+    #soloTarget {
+      position: absolute;
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      border: 3px solid var(--cyan);
+      background: radial-gradient(circle, rgba(255, 42, 95, 0.9) 25%, rgba(0, 229, 255, 0.25) 60%, transparent 70%);
+      box-shadow: 0 0 18px var(--cyan);
+      pointer-events: auto;
+      cursor: pointer;
+      display: none;
+      transform: translate(-50%, -50%);
+      z-index: 5;
+    }
+
+    /* Bottom Controls */
+    .hud-bottom {
+      position: absolute;
+      bottom: 18px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      pointer-events: none;
+    }
+
+    .ammo-panel {
+      background: rgba(4, 12, 18, 0.76);
+      border: 1px solid rgba(0, 255, 157, 0.5);
+      border-radius: 8px;
+      padding: 8px 14px;
+    }
+
+    .ammo-count {
+      font-size: 26px;
+      font-weight: bold;
+      color: var(--cyan);
+    }
+
+    .action-btns {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      pointer-events: auto;
+    }
+
+    .btn-circle {
+      border-radius: 50%;
+      border: 2px solid var(--neon);
+      background: rgba(0, 255, 157, 0.16);
+      color: var(--neon);
+      font-weight: bold;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    #btnFire {
+      width: 88px;
+      height: 88px;
+      border-color: var(--red);
+      background: rgba(255, 42, 95, 0.22);
+      color: #fff;
+      font-size: 16px;
+      box-shadow: 0 0 20px rgba(255, 42, 95, 0.4);
+    }
+
+    #btnFire:active {
+      transform: scale(0.92);
+      background: rgba(255, 42, 95, 0.5);
+    }
+
+    #btnReload {
+      width: 58px;
+      height: 58px;
+      font-size: 10px;
+    }
+
+    #btnSimHit {
+      pointer-events: auto;
+      margin-top: 8px;
+      font-size: 10px;
+      padding: 5px 8px;
+    }
+  </style>
+</head>
+<body>
+
+  <video id="cameraFeed" autoplay playsinline muted></video>
+  <div id="radarFallback"></div>
+  <canvas id="aiCanvas"></canvas>
+  <div id="flashOverlay"></div>
+
+  <!-- Lobby -->
+  <div id="lobby">
+    <div class="lobby-card">
+      <h1>AR LASER TAG</h1>
+      <p>Mobile Camera FPS + AI Person Detection</p>
+
+      <div class="input-group">
+        <label>CALLSIGN</label>
+        <input type="text" id="playerName" value="GHOST-01" maxlength="14" />
+      </div>
+
+      <div class="input-group">
+        <label>ROOM CODE</label>
+        <div class="row">
+          <input type="text" id="roomCode" value="AR99" maxlength="6" style="text-transform: uppercase;" />
+          <button class="btn btn-cyan btn-small" id="btnGenCode">GEN</button>
+        </div>
+      </div>
+
+      <button class="btn" id="btnStart" style="margin-bottom: 10px;">START MATCH</button>
+      <button class="btn btn-cyan" id="btnSolo">QUICK SOLO PRACTICE</button>
+    </div>
+  </div>
+
+  <!-- Solo Floating Target -->
+  <div id="soloTarget"></div>
+
+  <!-- Game HUD -->
+  <div id="hud">
+    <div class="hud-top">
+      <div class="hud-box">
+        <div><span id="hudName">PLAYER</span> | RM: <span id="hudRoom">AR99</span></div>
+        <div class="hp-bar"><div class="hp-fill" id="hpFill"></div></div>
+        <div style="margin-top:4px; font-size:11px;">SCORE: <span id="scoreVal">0</span> | TIME: <span id="timerVal">03:00</span></div>
+      </div>
+
+      <div style="display:flex; flex-direction:column; align-items:flex-end; gap:6px;">
+        <button class="hud-box ai-pill" id="btnToggleAI">AI: LOADING...</button>
+        <button class="btn btn-cyan btn-small" id="btnSimHit">SIM HIT</button>
+      </div>
+    </div>
+
+    <div id="killFeed"></div>
+
+    <div id="crosshair">
+      <div class="ch-ring"></div>
+      <div class="ch-dot"></div>
+    </div>
+    <div id="hitMarker"></div>
+
+    <div class="hud-bottom">
+      <div class="ammo-panel">
+        <div style="font-size:10px; color:#8ab8a8;">AMMO</div>
+        <div class="ammo-count"><span id="ammoVal">12</span><span style="font-size:14px; color:#8ab8a8;">/12</span></div>
+      </div>
+
+      <div class="action-btns">
+        <button class="btn-circle" id="btnReload">RLD</button>
+        <button class="btn-circle" id="btnFire">FIRE</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      name: 'GHOST-01',
+      room: 'AR99',
+      soloMode: false,
+      ammo: 12,
+      maxAmmo: 12,
+      hp: 100,
+      score: 0,
+      reloading: false,
+      timeLeft: 180,
+      aiEnabled: true,
+      aiModel: null,
+      aiLocked: false,
+      lastLockBeep: 0
+    };
+
+    const video = document.getElementById('cameraFeed');
+    const aiCanvas = document.getElementById('aiCanvas');
+    const ctx = aiCanvas.getContext('2d');
+    const crosshair = document.getElementById('crosshair');
+    const hitMarker = document.getElementById('hitMarker');
+    const flashOverlay = document.getElementById('flashOverlay');
+    const killFeed = document.getElementById('killFeed');
+    const soloTarget = document.getElementById('soloTarget');
+    const btnToggleAI = document.getElementById('btnToggleAI');
+
+    // Web Audio API Sound Effects
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    let audioCtx = null;
+
+    function playTone(freq, type, duration, gainVal = 0.15, slideFreq = null) {
+      if (!audioCtx) audioCtx = new AudioCtx();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      if (slideFreq) osc.frequency.exponentialRampToValueAtTime(slideFreq, audioCtx.currentTime + duration);
+      gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    }
+
+    function sfxShoot() { playTone(320, 'sawtooth', 0.12, 0.18, 60); }
+    function sfxHit() { playTone(1200, 'square', 0.08, 0.16, 1800); }
+    function sfxEmpty() { playTone(180, 'triangle', 0.06, 0.12); }
+    function sfxReload() { playTone(500, 'sine', 0.18, 0.1, 880); }
+    function sfxLock() {
+      const now = Date.now();
+      if (now - state.lastLockBeep > 700) {
+        playTone(950, 'sine', 0.05, 0.06);
+        state.lastLockBeep = now;
+      }
+    }
+
+    function addFeed(msg) {
+      const div = document.createElement('div');
+      div.textContent = `[${new Date().toLocaleTimeString([], { hour12: false, minute: '2-digit', second: '2-digit' })}] ${msg}`;
+      killFeed.prepend(div);
+      if (killFeed.children.length > 4) killFeed.removeChild(killFeed.lastChild);
+    }
+
+    function updateHUD() {
+      document.getElementById('ammoVal').textContent = state.ammo;
+      document.getElementById('scoreVal').textContent = state.score;
+      document.getElementById('hpFill').style.width = `${state.hp}%`;
+      const m = String(Math.floor(state.timeLeft / 60)).padStart(2, '0');
+      const s = String(state.timeLeft % 60).padStart(2, '0');
+      document.getElementById('timerVal').textContent = `${m}:${s}`;
+    }
+
+    function triggerHit(label = 'TARGET') {
+      state.score += 100;
+      sfxHit();
+      hitMarker.classList.add('show');
+      setTimeout(() => hitMarker.classList.remove('show'), 180);
+      addFeed(`${state.name} hit ${label} (+100)`);
+      updateHUD();
+    }
+
+    function fire() {
+      if (state.reloading) return;
+      if (state.ammo <= 0) {
+        sfxEmpty();
+        addFeed('MAG EMPTY - RELOAD!');
+        return;
+      }
+      state.ammo--;
+      sfxShoot();
+      flashOverlay.style.opacity = '1';
+      document.body.classList.add('shake');
+      setTimeout(() => {
+        flashOverlay.style.opacity = '0';
+        document.body.classList.remove('shake');
+      }, 90);
+
+      if (state.aiLocked) {
+        triggerHit('PLAYER (AI LOCK)');
+      }
+      updateHUD();
+    }
+
+    function reload() {
+      if (state.reloading || state.ammo === state.maxAmmo) return;
+      state.reloading = true;
+      sfxReload();
+      addFeed('RELOADING...');
+      setTimeout(() => {
+        state.ammo = state.maxAmmo;
+        state.reloading = false;
+        addFeed('MAG FULL');
+        updateHUD();
+      }, 900);
+    }
+
+    function moveSoloTarget() {
+      if (!state.soloMode) return;
+      const x = 15 + Math.random() * 70;
+      const y = 20 + Math.random() * 55;
+      soloTarget.style.left = `${x}%`;
+      soloTarget.style.top = `${y}%`;
+    }
+
+    async function startCamera() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false
+        });
+        video.srcObject = stream;
+        video.style.display = 'block';
+        document.getElementById('radarFallback').style.display = 'none';
+      } catch (err) {
+        addFeed('Camera unavailable - Radar Grid active');
+      }
+    }
+
+    async function initAI() {
+      try {
+        state.aiModel = await cocoSsd.load({ base: 'lite_mobilenet_v2' });
+        btnToggleAI.textContent = state.aiEnabled ? 'AI: ON' : 'AI: OFF';
+        addFeed('AI Person Detection READY');
+        runAIDetectionLoop();
+      } catch (err) {
+        btnToggleAI.textContent = 'AI: ERR';
+      }
+    }
+
+    function resizeCanvas() {
+      aiCanvas.width = window.innerWidth;
+      aiCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    async function runAIDetectionLoop() {
+      if (state.aiEnabled && state.aiModel && video.readyState === 4) {
+        const predictions = await state.aiModel.detect(video);
+        ctx.clearRect(0, 0, aiCanvas.width, aiCanvas.height);
+
+        const vw = video.videoWidth;
+        const vh = video.videoHeight;
+        const cw = aiCanvas.width;
+        const ch = aiCanvas.height;
+
+        // object-fit: cover mapping
+        const scale = Math.max(cw / vw, ch / vh);
+        const offsetX = (cw - vw * scale) / 2;
+        const offsetY = (ch - vh * scale) / 2;
+
+        const cx = cw / 2;
+        const cy = ch / 2;
+        let locked = false;
+
+        predictions.forEach(p => {
+          if (p.class === 'person' && p.score >= 0.5) {
+            const [bx, by, bw, bh] = p.bbox;
+            const x = bx * scale + offsetX;
+            const y = by * scale + offsetY;
+            const w = bw * scale;
+            const h = bh * scale;
+
+            const isCenterInside = cx >= x && cx <= x + w && cy >= y && cy <= y + h;
+            if (isCenterInside) locked = true;
+
+            ctx.strokeStyle = isCenterInside ? '#ff2a5f' : '#00e5ff';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x, y, w, h);
+
+            ctx.fillStyle = isCenterInside ? '#ff2a5f' : '#00e5ff';
+            ctx.font = 'bold 12px Courier New';
+            ctx.fillText(`PLAYER ${Math.round(p.score * 100)}%`, x + 4, Math.max(14, y - 6));
+          }
+        });
+
+        state.aiLocked = locked;
+        crosshair.classList.toggle('locked', locked);
+        btnToggleAI.classList.toggle('locked', locked);
+        if (locked) sfxLock();
+      } else {
+        ctx.clearRect(0, 0, aiCanvas.width, aiCanvas.height);
+        state.aiLocked = false;
+        crosshair.classList.remove('locked');
+        btnToggleAI.classList.remove('locked');
+      }
+
+      setTimeout(runAIDetectionLoop, 180);
+    }
+
+    function launchGame(isSolo) {
+      state.name = document.getElementById('playerName').value.trim() || 'GHOST-01';
+      state.room = document.getElementById('roomCode').value.trim().toUpperCase() || 'AR99';
+      state.soloMode = isSolo;
+
+      document.getElementById('hudName').textContent = state.name;
+      document.getElementById('hudRoom').textContent = isSolo ? 'SOLO' : state.room;
+      document.getElementById('lobby').style.display = 'none';
+      document.getElementById('hud').style.display = 'block';
+
+      if (isSolo) {
+        soloTarget.style.display = 'block';
+        moveSoloTarget();
+      }
+
+      startCamera();
+      initAI();
+      updateHUD();
+
+      setInterval(() => {
+        if (state.timeLeft > 0) {
+          state.timeLeft--;
+          updateHUD();
+        }
+      }, 1000);
+    }
+
+    // Event Listeners
+    document.getElementById('btnGenCode').addEventListener('click', () => {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      document.getElementById('roomCode').value = code;
+    });
+
+    document.getElementById('btnStart').addEventListener('click', () => launchGame(false));
+    document.getElementById('btnSolo').addEventListener('click', () => launchGame(true));
+    document.getElementById('btnFire').addEventListener('click', fire);
+    document.getElementById('btnReload').addEventListener('click', reload);
+    document.getElementById('btnSimHit').addEventListener('click', () => triggerHit('SIM-BOT'));
+    soloTarget.addEventListener('click', () => {
+      fire();
+      triggerHit('DRONE');
+      moveSoloTarget();
+    });
+
+    btnToggleAI.addEventListener('click', () => {
+      if (!state.aiModel) return;
+      state.aiEnabled = !state.aiEnabled;
+      btnToggleAI.textContent = state.aiEnabled ? 'AI: ON' : 'AI: OFF';
+      btnToggleAI.classList.toggle('off', !state.aiEnabled);
+    });
+  </script>
+</body>
+</html>
