@@ -3,23 +3,26 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Tactical AR Laser Tag</title>
+  <title>APEX AR — Tactical Camera Laser Tag</title>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.10.0/dist/tf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
   <style>
     :root {
-      --neon: #00ff9d;
-      --cyan: #00e5ff;
-      --red: #ff2a5f;
-      --bg: #050a0f;
-      --panel: rgba(8, 18, 28, 0.85);
+      --neon-green: #00ff9d;
+      --neon-cyan: #00e5ff;
+      --neon-red: #ff2a5f;
+      --bg-dark: #030a0d;
+      --card-bg: rgba(7, 17, 22, 0.88);
+      --border-dim: rgba(0, 229, 255, 0.22);
+      --text-muted: #7b969c;
     }
 
     * {
       box-sizing: border-box;
       user-select: none;
       -webkit-tap-highlight-color: transparent;
-      font-family: 'Courier New', monospace;
+      font-family: 'Rajdhani', sans-serif;
     }
 
     body, html {
@@ -28,33 +31,33 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: var(--bg);
-      color: var(--neon);
+      background-color: var(--bg-dark);
+      color: #e8fff7;
     }
 
-    /* Camera & Fallback Radar Grid */
+    /* Background Grid for Lobby & Fallback */
+    .tactical-grid {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      background-color: #03090c;
+      background-image:
+        radial-gradient(circle at 50% 35%, rgba(0, 255, 157, 0.08) 0%, transparent 60%),
+        linear-gradient(rgba(0, 255, 180, 0.07) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 255, 180, 0.07) 1px, transparent 1px);
+      background-size: 100% 100%, 42px 42px, 42px 42px;
+    }
+
     #cameraFeed {
       position: fixed;
       inset: 0;
       width: 100%;
       height: 100%;
       object-fit: cover;
-      z-index: 1;
+      z-index: 2;
       display: none;
     }
 
-    #radarFallback {
-      position: fixed;
-      inset: 0;
-      z-index: 1;
-      background:
-        radial-gradient(circle at center, rgba(0, 255, 157, 0.12) 0%, rgba(5, 10, 15, 0.96) 70%),
-        linear-gradient(rgba(0, 255, 157, 0.08) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(0, 255, 157, 0.08) 1px, transparent 1px);
-      background-size: 100% 100%, 40px 40px, 40px 40px;
-    }
-
-    /* AI Tracking Canvas */
     #aiCanvas {
       position: fixed;
       inset: 0;
@@ -64,7 +67,6 @@
       pointer-events: none;
     }
 
-    /* Muzzle Flash & Damage Vignette */
     #flashOverlay {
       position: fixed;
       inset: 0;
@@ -87,105 +89,231 @@
       100% { transform: translate(0, 0); }
     }
 
-    /* Lobby Overlay */
+    /* ================= LOBBY (EXACT APEX AR UI) ================= */
     #lobby {
       position: fixed;
       inset: 0;
       z-index: 20;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
-      background: rgba(5, 10, 15, 0.92);
       padding: 20px;
     }
 
-    .lobby-card {
-      width: 100%;
-      max-width: 380px;
-      background: var(--panel);
-      border: 1px solid var(--neon);
-      border-radius: 10px;
-      padding: 22px;
-      box-shadow: 0 0 25px rgba(0, 255, 157, 0.2);
-    }
-
-    .lobby-card h1 {
-      margin: 0 0 6px;
-      font-size: 22px;
-      letter-spacing: 2px;
-      text-align: center;
-      color: var(--cyan);
-    }
-
-    .lobby-card p {
-      margin: 0 0 18px;
-      font-size: 12px;
-      text-align: center;
-      color: #8ab8a8;
-    }
-
-    .input-group {
-      margin-bottom: 12px;
-    }
-
-    .input-group label {
-      display: block;
-      font-size: 11px;
-      margin-bottom: 5px;
-      color: var(--cyan);
-    }
-
-    .input-group input {
-      width: 100%;
-      padding: 10px 12px;
-      background: #03070b;
-      border: 1px solid #1f4f46;
-      border-radius: 6px;
-      color: #fff;
-      font-size: 14px;
-      outline: none;
-    }
-
-    .input-group input:focus {
-      border-color: var(--neon);
-    }
-
-    .row {
-      display: flex;
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
       gap: 8px;
+      padding: 6px 18px;
+      border-radius: 999px;
+      border: 1px solid rgba(0, 255, 157, 0.45);
+      background: rgba(0, 255, 157, 0.08);
+      color: var(--neon-green);
+      font-family: 'Orbitron', sans-serif;
+      font-size: 11px;
+      letter-spacing: 1.5px;
+      margin-bottom: 18px;
+      box-shadow: 0 0 18px rgba(0, 255, 157, 0.18);
     }
 
-    .btn {
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--neon-green);
+      box-shadow: 0 0 10px var(--neon-green);
+      animation: pulseDot 1.4s infinite;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.8); }
+    }
+
+    .logo-title {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 38px;
+      font-weight: 800;
+      letter-spacing: 3px;
+      margin: 0;
+      line-height: 1;
+      text-shadow: 0 0 24px rgba(0, 255, 157, 0.3);
+    }
+
+    .logo-title .white { color: #ffffff; }
+    .logo-title .green { color: var(--neon-green); }
+
+    .logo-sub {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 10.5px;
+      letter-spacing: 2.6px;
+      color: #b7d3d8;
+      margin: 10px 0 26px;
+      text-align: center;
+    }
+
+    .apex-card {
+      position: relative;
       width: 100%;
-      padding: 12px;
-      border: 1px solid var(--neon);
-      border-radius: 6px;
-      background: rgba(0, 255, 157, 0.14);
-      color: var(--neon);
-      font-weight: bold;
+      max-width: 370px;
+      background: var(--card-bg);
+      border: 1px solid var(--border-dim);
+      border-radius: 16px;
+      padding: 22px 20px;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.65), inset 0 0 22px rgba(0, 229, 255, 0.04);
+      backdrop-filter: blur(8px);
+    }
+
+    /* Glowing Cyan Corner Brackets */
+    .corner {
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      border-color: var(--neon-cyan);
+      border-style: solid;
+      pointer-events: none;
+      filter: drop-shadow(0 0 6px var(--neon-cyan));
+    }
+    .c-tl { top: -1px; left: -1px; border-width: 3px 0 0 3px; border-top-left-radius: 16px; }
+    .c-tr { top: -1px; right: -1px; border-width: 3px 3px 0 0; border-top-right-radius: 16px; }
+    .c-bl { bottom: -1px; left: -1px; border-width: 0 0 3px 3px; border-bottom-left-radius: 16px; }
+    .c-br { bottom: -1px; right: -1px; border-width: 0 3px 3px 0; border-bottom-right-radius: 16px; }
+
+    .field-label {
+      display: block;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 11px;
+      letter-spacing: 1.4px;
+      color: var(--neon-cyan);
+      margin-bottom: 8px;
+    }
+
+    .apex-input {
+      width: 100%;
+      padding: 13px 15px;
+      background: rgba(3, 10, 14, 0.9);
+      border: 1px solid rgba(120, 160, 170, 0.35);
+      border-radius: 10px;
+      color: #fff;
+      font-family: 'Orbitron', sans-serif;
       font-size: 13px;
-      letter-spacing: 1px;
+      letter-spacing: 1.5px;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .apex-input::placeholder {
+      color: #566e75;
+    }
+
+    .apex-input:focus {
+      border-color: var(--neon-cyan);
+      box-shadow: 0 0 12px rgba(0, 229, 255, 0.25);
+    }
+
+    .btn-create {
+      width: 100%;
+      margin-top: 16px;
+      padding: 15px 16px;
+      border: none;
+      border-radius: 10px;
+      background: linear-gradient(90deg, #00ff9d 0%, #00e5ff 100%);
+      color: #021210;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 13.5px;
+      font-weight: 800;
+      letter-spacing: 1.4px;
+      cursor: pointer;
+      box-shadow: 0 0 24px rgba(0, 255, 170, 0.45);
+      transition: transform 0.1s ease, filter 0.15s ease;
+    }
+
+    .btn-create:active {
+      transform: scale(0.97);
+      filter: brightness(1.1);
+    }
+
+    .divider {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 18px 0;
+      color: #6b8890;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 10px;
+      letter-spacing: 1.8px;
+    }
+
+    .divider::before, .divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: rgba(120, 160, 170, 0.22);
+    }
+
+    .join-row {
+      display: grid;
+      grid-template-columns: 1fr 1.15fr;
+      gap: 10px;
+    }
+
+    .code-input {
+      text-align: center;
+      text-transform: uppercase;
+      font-size: 15px;
+      letter-spacing: 3px;
+    }
+
+    .btn-join {
+      width: 100%;
+      padding: 13px;
+      border-radius: 10px;
+      border: 1.5px solid var(--neon-cyan);
+      background: rgba(0, 229, 255, 0.12);
+      color: var(--neon-cyan);
+      font-family: 'Orbitron', sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 1.4px;
+      cursor: pointer;
+      box-shadow: 0 0 14px rgba(0, 229, 255, 0.18);
+    }
+
+    .btn-join:active {
+      transform: scale(0.97);
+      background: rgba(0, 229, 255, 0.25);
+    }
+
+    .btn-solo {
+      width: 100%;
+      margin-top: 14px;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(160, 195, 200, 0.28);
+      background: rgba(255, 255, 255, 0.03);
+      color: #d6e9ec;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 10.5px;
+      letter-spacing: 1.2px;
       cursor: pointer;
     }
 
-    .btn:active {
-      transform: scale(0.97);
-      background: rgba(0, 255, 157, 0.28);
+    .btn-solo:active {
+      transform: scale(0.98);
+      background: rgba(255, 255, 255, 0.09);
     }
 
-    .btn-cyan {
-      border-color: var(--cyan);
-      color: var(--cyan);
-      background: rgba(0, 229, 255, 0.12);
+    .footer-note {
+      margin-top: 22px;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 9.5px;
+      letter-spacing: 1.6px;
+      color: #6d868c;
+      text-align: center;
     }
 
-    .btn-small {
-      padding: 8px 12px;
-      font-size: 11px;
-      width: auto;
-    }
-
-    /* HUD */
+    /* ================= IN-GAME HUD ================= */
     #hud {
       position: fixed;
       inset: 0;
@@ -196,9 +324,9 @@
 
     .hud-top {
       position: absolute;
-      top: 12px;
-      left: 12px;
-      right: 12px;
+      top: 14px;
+      left: 14px;
+      right: 14px;
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
@@ -206,80 +334,88 @@
     }
 
     .hud-box {
-      background: rgba(4, 12, 18, 0.72);
-      border: 1px solid rgba(0, 255, 157, 0.45);
-      border-radius: 6px;
-      padding: 6px 10px;
-      font-size: 12px;
-      backdrop-filter: blur(4px);
+      background: rgba(5, 14, 19, 0.78);
+      border: 1px solid rgba(0, 229, 255, 0.42);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      backdrop-filter: blur(6px);
     }
 
     .hp-bar {
-      width: 110px;
+      width: 118px;
       height: 8px;
-      background: #1a1a1a;
-      border: 1px solid var(--neon);
-      margin-top: 4px;
-      border-radius: 2px;
+      background: #102026;
+      border: 1px solid rgba(0, 255, 157, 0.6);
+      margin-top: 5px;
+      border-radius: 3px;
       overflow: hidden;
     }
 
     .hp-fill {
       height: 100%;
       width: 100%;
-      background: linear-gradient(90deg, var(--neon), var(--cyan));
+      background: linear-gradient(90deg, var(--neon-green), var(--neon-cyan));
       transition: width 0.2s ease;
     }
 
     .ai-pill {
       pointer-events: auto;
       cursor: pointer;
-      border-color: var(--cyan);
-      color: var(--cyan);
-      font-weight: bold;
+      color: var(--neon-cyan);
+      font-family: 'Orbitron', sans-serif;
+      font-size: 10px;
+      letter-spacing: 1px;
     }
 
-    .ai-pill.off {
-      border-color: #777;
-      color: #aaa;
-    }
-
+    .ai-pill.off { border-color: #666; color: #999; }
     .ai-pill.locked {
-      border-color: var(--red);
-      color: var(--red);
-      box-shadow: 0 0 10px rgba(255, 42, 95, 0.5);
+      border-color: var(--neon-red);
+      color: var(--neon-red);
+      box-shadow: 0 0 12px rgba(255, 42, 95, 0.55);
     }
 
-    /* Kill Feed */
+    .btn-mini {
+      pointer-events: auto;
+      cursor: pointer;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(0, 229, 255, 0.45);
+      background: rgba(5, 14, 19, 0.75);
+      color: var(--neon-cyan);
+      font-family: 'Orbitron', sans-serif;
+      font-size: 9px;
+      letter-spacing: 1px;
+    }
+
     #killFeed {
       position: absolute;
-      top: 72px;
-      left: 12px;
-      font-size: 11px;
-      color: #d8ffe9;
-      text-shadow: 0 0 6px #000;
+      top: 84px;
+      left: 14px;
+      font-size: 12px;
+      color: #d6fff0;
+      text-shadow: 0 1px 6px #000;
       display: flex;
       flex-direction: column;
       gap: 4px;
     }
 
-    /* Center Crosshair */
     #crosshair {
       position: absolute;
       top: 50%;
       left: 50%;
-      width: 56px;
-      height: 56px;
+      width: 58px;
+      height: 58px;
       transform: translate(-50%, -50%);
-      transition: transform 0.1s ease;
     }
 
     .ch-ring {
       position: absolute;
       inset: 6px;
-      border: 2px solid var(--neon);
+      border: 2px solid var(--neon-green);
       border-radius: 50%;
-      opacity: 0.85;
+      opacity: 0.9;
       transition: border-color 0.12s, transform 0.12s;
     }
 
@@ -290,21 +426,18 @@
       width: 6px;
       height: 6px;
       transform: translate(-50%, -50%);
-      background: var(--neon);
+      background: var(--neon-green);
       border-radius: 50%;
     }
 
     #crosshair.locked .ch-ring {
-      border-color: var(--red);
-      transform: scale(1.18);
-      box-shadow: 0 0 14px rgba(255, 42, 95, 0.8);
+      border-color: var(--neon-red);
+      transform: scale(1.2);
+      box-shadow: 0 0 16px rgba(255, 42, 95, 0.85);
     }
 
-    #crosshair.locked .ch-dot {
-      background: var(--red);
-    }
+    #crosshair.locked .ch-dot { background: var(--neon-red); }
 
-    /* Hit Marker */
     #hitMarker {
       position: absolute;
       top: 50%;
@@ -313,37 +446,26 @@
       height: 44px;
       transform: translate(-50%, -50%) rotate(45deg);
       opacity: 0;
-      pointer-events: none;
     }
 
     #hitMarker::before, #hitMarker::after {
       content: '';
       position: absolute;
-      background: var(--red);
+      background: var(--neon-red);
     }
 
-    #hitMarker::before {
-      top: 50%; left: 0; right: 0; height: 3px; transform: translateY(-50%);
-    }
+    #hitMarker::before { top: 50%; left: 0; right: 0; height: 3px; transform: translateY(-50%); }
+    #hitMarker::after { left: 50%; top: 0; bottom: 0; width: 3px; transform: translateX(-50%); }
+    #hitMarker.show { opacity: 1; transition: opacity 0.14s ease-out; }
 
-    #hitMarker::after {
-      left: 50%; top: 0; bottom: 0; width: 3px; transform: translateX(-50%);
-    }
-
-    #hitMarker.show {
-      opacity: 1;
-      transition: opacity 0.15s ease-out;
-    }
-
-    /* Solo Practice Floating Target */
     #soloTarget {
       position: absolute;
-      width: 58px;
-      height: 58px;
+      width: 60px;
+      height: 60px;
       border-radius: 50%;
-      border: 3px solid var(--cyan);
-      background: radial-gradient(circle, rgba(255, 42, 95, 0.9) 25%, rgba(0, 229, 255, 0.25) 60%, transparent 70%);
-      box-shadow: 0 0 18px var(--cyan);
+      border: 3px solid var(--neon-cyan);
+      background: radial-gradient(circle, rgba(255, 42, 95, 0.95) 25%, rgba(0, 229, 255, 0.25) 62%, transparent 72%);
+      box-shadow: 0 0 20px var(--neon-cyan);
       pointer-events: auto;
       cursor: pointer;
       display: none;
@@ -351,29 +473,28 @@
       z-index: 5;
     }
 
-    /* Bottom Controls */
     .hud-bottom {
       position: absolute;
-      bottom: 18px;
-      left: 14px;
-      right: 14px;
+      bottom: 20px;
+      left: 16px;
+      right: 16px;
       display: flex;
       justify-content: space-between;
       align-items: flex-end;
-      pointer-events: none;
     }
 
     .ammo-panel {
-      background: rgba(4, 12, 18, 0.76);
-      border: 1px solid rgba(0, 255, 157, 0.5);
-      border-radius: 8px;
-      padding: 8px 14px;
+      background: rgba(5, 14, 19, 0.8);
+      border: 1px solid rgba(0, 255, 157, 0.45);
+      border-radius: 10px;
+      padding: 8px 16px;
     }
 
     .ammo-count {
+      font-family: 'Orbitron', sans-serif;
       font-size: 26px;
-      font-weight: bold;
-      color: var(--cyan);
+      font-weight: 700;
+      color: var(--neon-cyan);
     }
 
     .action-btns {
@@ -385,10 +506,11 @@
 
     .btn-circle {
       border-radius: 50%;
-      border: 2px solid var(--neon);
-      background: rgba(0, 255, 157, 0.16);
-      color: var(--neon);
-      font-weight: bold;
+      border: 2px solid var(--neon-cyan);
+      background: rgba(0, 229, 255, 0.14);
+      color: #fff;
+      font-family: 'Orbitron', sans-serif;
+      font-weight: 700;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -396,80 +518,70 @@
     }
 
     #btnFire {
-      width: 88px;
-      height: 88px;
-      border-color: var(--red);
-      background: rgba(255, 42, 95, 0.22);
-      color: #fff;
-      font-size: 16px;
-      box-shadow: 0 0 20px rgba(255, 42, 95, 0.4);
+      width: 90px;
+      height: 90px;
+      border-color: var(--neon-red);
+      background: rgba(255, 42, 95, 0.24);
+      font-size: 14px;
+      box-shadow: 0 0 22px rgba(255, 42, 95, 0.45);
     }
 
-    #btnFire:active {
-      transform: scale(0.92);
-      background: rgba(255, 42, 95, 0.5);
-    }
-
-    #btnReload {
-      width: 58px;
-      height: 58px;
-      font-size: 10px;
-    }
-
-    #btnSimHit {
-      pointer-events: auto;
-      margin-top: 8px;
-      font-size: 10px;
-      padding: 5px 8px;
-    }
+    #btnFire:active { transform: scale(0.92); background: rgba(255, 42, 95, 0.55); }
+    #btnReload { width: 58px; height: 58px; font-size: 10px; }
   </style>
 </head>
 <body>
 
+  <div class="tactical-grid" id="radarFallback"></div>
   <video id="cameraFeed" autoplay playsinline muted></video>
-  <div id="radarFallback"></div>
   <canvas id="aiCanvas"></canvas>
   <div id="flashOverlay"></div>
 
-  <!-- Lobby -->
+  <!-- LOBBY SCREEN (APEX AR UI) -->
   <div id="lobby">
-    <div class="lobby-card">
-      <h1>AR LASER TAG</h1>
-      <p>Mobile Camera FPS + AI Person Detection</p>
+    <div class="status-pill"><span class="status-dot"></span><span id="connStatus">READY</span></div>
+    <h1 class="logo-title"><span class="white">APEX</span><span class="green">AR</span></h1>
+    <div class="logo-sub">TACTICAL CAMERA LASER TAG</div>
 
-      <div class="input-group">
-        <label>CALLSIGN</label>
-        <input type="text" id="playerName" value="GHOST-01" maxlength="14" />
+    <div class="apex-card">
+      <div class="corner c-tl"></div>
+      <div class="corner c-tr"></div>
+      <div class="corner c-bl"></div>
+      <div class="corner c-br"></div>
+
+      <label class="field-label" for="playerName">CALLSIGN / PLAYER NAME</label>
+      <input type="text" id="playerName" class="apex-input" placeholder="ENTER CALLSIGN..." maxlength="14" />
+
+      <button class="btn-create" id="btnCreateRoom">+ CREATE NEW ROOM</button>
+
+      <div class="divider">OR JOIN</div>
+
+      <div class="join-row">
+        <input type="text" id="roomCode" class="apex-input code-input" placeholder="CODE" maxlength="6" />
+        <button class="btn-join" id="btnJoinRoom">JOIN ROOM</button>
       </div>
 
-      <div class="input-group">
-        <label>ROOM CODE</label>
-        <div class="row">
-          <input type="text" id="roomCode" value="AR99" maxlength="6" style="text-transform: uppercase;" />
-          <button class="btn btn-cyan btn-small" id="btnGenCode">GEN</button>
-        </div>
-      </div>
-
-      <button class="btn" id="btnStart" style="margin-bottom: 10px;">START MATCH</button>
-      <button class="btn btn-cyan" id="btnSolo">QUICK SOLO PRACTICE</button>
+      <button class="btn-solo" id="btnSolo">QUICK SOLO PRACTICE (NO WAIT)</button>
     </div>
+
+    <div class="footer-note">ALLOW REAR CAMERA ACCESS FOR AR MODE</div>
   </div>
 
   <!-- Solo Floating Target -->
   <div id="soloTarget"></div>
 
-  <!-- Game HUD -->
+  <!-- IN-GAME HUD -->
   <div id="hud">
     <div class="hud-top">
       <div class="hud-box">
-        <div><span id="hudName">PLAYER</span> | RM: <span id="hudRoom">AR99</span></div>
+        <div><span id="hudName">GHOST</span> &nbsp;|&nbsp; RM: <span id="hudRoom" style="color:var(--neon-cyan)">AR99</span></div>
         <div class="hp-bar"><div class="hp-fill" id="hpFill"></div></div>
-        <div style="margin-top:4px; font-size:11px;">SCORE: <span id="scoreVal">0</span> | TIME: <span id="timerVal">03:00</span></div>
+        <div style="margin-top:4px; font-size:12px;">SCORE: <span id="scoreVal" style="color:var(--neon-green)">0</span> &nbsp;|&nbsp; <span id="timerVal">03:00</span></div>
       </div>
 
       <div style="display:flex; flex-direction:column; align-items:flex-end; gap:6px;">
         <button class="hud-box ai-pill" id="btnToggleAI">AI: LOADING...</button>
-        <button class="btn btn-cyan btn-small" id="btnSimHit">SIM HIT</button>
+        <button class="btn-mini" id="btnSimHit">SIM HIT</button>
       </div>
     </div>
 
@@ -483,8 +595,8 @@
 
     <div class="hud-bottom">
       <div class="ammo-panel">
-        <div style="font-size:10px; color:#8ab8a8;">AMMO</div>
-        <div class="ammo-count"><span id="ammoVal">12</span><span style="font-size:14px; color:#8ab8a8;">/12</span></div>
+        <div style="font-size:10px; color:#8ab8a8; font-family:'Orbitron',sans-serif;">AMMO</div>
+        <div class="ammo-count"><span id="ammoVal">12</span><span style="font-size:14px; color:#7b969c;">/12</span></div>
       </div>
 
       <div class="action-btns">
@@ -552,6 +664,13 @@
       }
     }
 
+    function generateRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      return code;
+    }
+
     function addFeed(msg) {
       const div = document.createElement('div');
       div.textContent = `[${new Date().toLocaleTimeString([], { hour12: false, minute: '2-digit', second: '2-digit' })}] ${msg}`;
@@ -593,9 +712,7 @@
         document.body.classList.remove('shake');
       }, 90);
 
-      if (state.aiLocked) {
-        triggerHit('PLAYER (AI LOCK)');
-      }
+      if (state.aiLocked) triggerHit('PLAYER (AI LOCK)');
       updateHUD();
     }
 
@@ -614,10 +731,8 @@
 
     function moveSoloTarget() {
       if (!state.soloMode) return;
-      const x = 15 + Math.random() * 70;
-      const y = 20 + Math.random() * 55;
-      soloTarget.style.left = `${x}%`;
-      soloTarget.style.top = `${y}%`;
+      soloTarget.style.left = `${15 + Math.random() * 70}%`;
+      soloTarget.style.top = `${20 + Math.random() * 55}%`;
     }
 
     async function startCamera() {
@@ -662,7 +777,6 @@
         const cw = aiCanvas.width;
         const ch = aiCanvas.height;
 
-        // object-fit: cover mapping
         const scale = Math.max(cw / vw, ch / vh);
         const offsetX = (cw - vw * scale) / 2;
         const offsetY = (ch - vh * scale) / 2;
@@ -687,7 +801,7 @@
             ctx.strokeRect(x, y, w, h);
 
             ctx.fillStyle = isCenterInside ? '#ff2a5f' : '#00e5ff';
-            ctx.font = 'bold 12px Courier New';
+            ctx.font = 'bold 12px Orbitron';
             ctx.fillText(`PLAYER ${Math.round(p.score * 100)}%`, x + 4, Math.max(14, y - 6));
           }
         });
@@ -702,17 +816,16 @@
         crosshair.classList.remove('locked');
         btnToggleAI.classList.remove('locked');
       }
-
       setTimeout(runAIDetectionLoop, 180);
     }
 
-    function launchGame(isSolo) {
-      state.name = document.getElementById('playerName').value.trim() || 'GHOST-01';
-      state.room = document.getElementById('roomCode').value.trim().toUpperCase() || 'AR99';
+    function launchGame(isSolo, roomCodeVal) {
+      state.name = (document.getElementById('playerName').value.trim() || 'GHOST-01').toUpperCase();
+      state.room = isSolo ? 'SOLO' : (roomCodeVal || generateRoomCode()).toUpperCase();
       state.soloMode = isSolo;
 
       document.getElementById('hudName').textContent = state.name;
-      document.getElementById('hudRoom').textContent = isSolo ? 'SOLO' : state.room;
+      document.getElementById('hudRoom').textContent = state.room;
       document.getElementById('lobby').style.display = 'none';
       document.getElementById('hud').style.display = 'block';
 
@@ -733,16 +846,21 @@
       }, 1000);
     }
 
-    // Event Listeners
-    document.getElementById('btnGenCode').addEventListener('click', () => {
-      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-      let code = '';
-      for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+    // Lobby Buttons
+    document.getElementById('btnCreateRoom').addEventListener('click', () => {
+      const code = generateRoomCode();
       document.getElementById('roomCode').value = code;
+      launchGame(false, code);
     });
 
-    document.getElementById('btnStart').addEventListener('click', () => launchGame(false));
-    document.getElementById('btnSolo').addEventListener('click', () => launchGame(true));
+    document.getElementById('btnJoinRoom').addEventListener('click', () => {
+      const code = document.getElementById('roomCode').value.trim();
+      launchGame(false, code || generateRoomCode());
+    });
+
+    document.getElementById('btnSolo').addEventListener('click', () => launchGame(true, 'SOLO'));
+
+    // In-game Controls
     document.getElementById('btnFire').addEventListener('click', fire);
     document.getElementById('btnReload').addEventListener('click', reload);
     document.getElementById('btnSimHit').addEventListener('click', () => triggerHit('SIM-BOT'));
