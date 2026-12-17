@@ -7,15 +7,17 @@
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.10.0/dist/tf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+  <!-- QR Generator & Scanner Libraries -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <style>
     :root {
       --neon-green: #00ff9d;
       --neon-cyan: #00e5ff;
       --neon-red: #ff2a5f;
       --bg-dark: #030a0d;
-      --card-bg: rgba(7, 17, 22, 0.88);
+      --card-bg: rgba(7, 17, 22, 0.9);
       --border-dim: rgba(0, 229, 255, 0.22);
-      --text-muted: #7b969c;
     }
 
     * {
@@ -35,7 +37,6 @@
       color: #e8fff7;
     }
 
-    /* Background Grid for Lobby & Fallback */
     .tactical-grid {
       position: fixed;
       inset: 0;
@@ -77,10 +78,7 @@
       transition: opacity 0.06s ease-out;
     }
 
-    .shake {
-      animation: recoilShake 0.12s ease-in-out;
-    }
-
+    .shake { animation: recoilShake 0.12s ease-in-out; }
     @keyframes recoilShake {
       0% { transform: translate(0, 0); }
       25% { transform: translate(-4px, 5px); }
@@ -89,7 +87,7 @@
       100% { transform: translate(0, 0); }
     }
 
-    /* ================= LOBBY (EXACT APEX AR UI) ================= */
+    /* ================= LOBBY ================= */
     #lobby {
       position: fixed;
       inset: 0;
@@ -165,7 +163,6 @@
       backdrop-filter: blur(8px);
     }
 
-    /* Glowing Cyan Corner Brackets */
     .corner {
       position: absolute;
       width: 24px;
@@ -200,11 +197,6 @@
       font-size: 13px;
       letter-spacing: 1.5px;
       outline: none;
-      transition: border-color 0.2s, box-shadow 0.2s;
-    }
-
-    .apex-input::placeholder {
-      color: #566e75;
     }
 
     .apex-input:focus {
@@ -226,19 +218,29 @@
       letter-spacing: 1.4px;
       cursor: pointer;
       box-shadow: 0 0 24px rgba(0, 255, 170, 0.45);
-      transition: transform 0.1s ease, filter 0.15s ease;
     }
 
-    .btn-create:active {
-      transform: scale(0.97);
-      filter: brightness(1.1);
+    .btn-scan-main {
+      width: 100%;
+      margin-top: 10px;
+      padding: 13px 16px;
+      border-radius: 10px;
+      border: 1.5px solid var(--neon-cyan);
+      background: rgba(0, 229, 255, 0.14);
+      color: var(--neon-cyan);
+      font-family: 'Orbitron', sans-serif;
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 1.4px;
+      cursor: pointer;
+      box-shadow: 0 0 16px rgba(0, 229, 255, 0.2);
     }
 
     .divider {
       display: flex;
       align-items: center;
       gap: 12px;
-      margin: 18px 0;
+      margin: 16px 0;
       color: #6b8890;
       font-family: 'Orbitron', sans-serif;
       font-size: 10px;
@@ -269,20 +271,14 @@
       width: 100%;
       padding: 13px;
       border-radius: 10px;
-      border: 1.5px solid var(--neon-cyan);
-      background: rgba(0, 229, 255, 0.12);
-      color: var(--neon-cyan);
+      border: 1px solid rgba(0, 229, 255, 0.65);
+      background: rgba(0, 229, 255, 0.08);
+      color: #d6fff8;
       font-family: 'Orbitron', sans-serif;
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 700;
       letter-spacing: 1.4px;
       cursor: pointer;
-      box-shadow: 0 0 14px rgba(0, 229, 255, 0.18);
-    }
-
-    .btn-join:active {
-      transform: scale(0.97);
-      background: rgba(0, 229, 255, 0.25);
     }
 
     .btn-solo {
@@ -299,18 +295,86 @@
       cursor: pointer;
     }
 
-    .btn-solo:active {
-      transform: scale(0.98);
-      background: rgba(255, 255, 255, 0.09);
-    }
-
     .footer-note {
-      margin-top: 22px;
+      margin-top: 20px;
       font-family: 'Orbitron', sans-serif;
       font-size: 9.5px;
       letter-spacing: 1.6px;
       color: #6d868c;
       text-align: center;
+    }
+
+    /* ================= QR MODALS ================= */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(2, 8, 12, 0.92);
+      padding: 20px;
+      backdrop-filter: blur(6px);
+    }
+
+    .modal-card {
+      position: relative;
+      width: 100%;
+      max-width: 340px;
+      background: var(--card-bg);
+      border: 1px solid var(--neon-cyan);
+      border-radius: 16px;
+      padding: 22px;
+      text-align: center;
+      box-shadow: 0 0 30px rgba(0, 229, 255, 0.25);
+    }
+
+    .modal-title {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 15px;
+      letter-spacing: 1.8px;
+      color: var(--neon-green);
+      margin-bottom: 6px;
+    }
+
+    .qr-box {
+      display: inline-block;
+      background: #fff;
+      padding: 12px;
+      border-radius: 12px;
+      margin: 14px 0;
+      box-shadow: 0 0 20px rgba(0, 255, 157, 0.35);
+    }
+
+    .room-badge {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: 5px;
+      color: var(--neon-cyan);
+      margin: 4px 0 14px;
+    }
+
+    #qrReader {
+      width: 100%;
+      border-radius: 10px;
+      overflow: hidden;
+      margin: 12px 0;
+      border: 1px solid var(--neon-cyan);
+    }
+
+    .btn-close-modal {
+      width: 100%;
+      margin-top: 10px;
+      padding: 11px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 42, 95, 0.6);
+      background: rgba(255, 42, 95, 0.12);
+      color: #ff7a99;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 11px;
+      letter-spacing: 1.2px;
+      cursor: pointer;
     }
 
     /* ================= IN-GAME HUD ================= */
@@ -360,12 +424,12 @@
       transition: width 0.2s ease;
     }
 
-    .ai-pill {
+    .ai-pill, .btn-mini {
       pointer-events: auto;
       cursor: pointer;
       color: var(--neon-cyan);
       font-family: 'Orbitron', sans-serif;
-      font-size: 10px;
+      font-size: 9.5px;
       letter-spacing: 1px;
     }
 
@@ -377,21 +441,15 @@
     }
 
     .btn-mini {
-      pointer-events: auto;
-      cursor: pointer;
       padding: 6px 10px;
       border-radius: 8px;
       border: 1px solid rgba(0, 229, 255, 0.45);
       background: rgba(5, 14, 19, 0.75);
-      color: var(--neon-cyan);
-      font-family: 'Orbitron', sans-serif;
-      font-size: 9px;
-      letter-spacing: 1px;
     }
 
     #killFeed {
       position: absolute;
-      top: 84px;
+      top: 86px;
       left: 14px;
       font-size: 12px;
       color: #d6fff0;
@@ -537,7 +595,7 @@
   <canvas id="aiCanvas"></canvas>
   <div id="flashOverlay"></div>
 
-  <!-- LOBBY SCREEN (APEX AR UI) -->
+  <!-- LOBBY SCREEN -->
   <div id="lobby">
     <div class="status-pill"><span class="status-dot"></span><span id="connStatus">READY</span></div>
     <h1 class="logo-title"><span class="white">APEX</span><span class="green">AR</span></h1>
@@ -553,8 +611,9 @@
       <input type="text" id="playerName" class="apex-input" placeholder="ENTER CALLSIGN..." maxlength="14" />
 
       <button class="btn-create" id="btnCreateRoom">+ CREATE NEW ROOM</button>
+      <button class="btn-scan-main" id="btnOpenScanner">SCAN QR TO JOIN</button>
 
-      <div class="divider">OR JOIN</div>
+      <div class="divider">OR ENTER CODE</div>
 
       <div class="join-row">
         <input type="text" id="roomCode" class="apex-input code-input" placeholder="CODE" maxlength="6" />
@@ -565,6 +624,29 @@
     </div>
 
     <div class="footer-note">ALLOW REAR CAMERA ACCESS FOR AR MODE</div>
+  </div>
+
+  <!-- HOST QR MODAL -->
+  <div class="modal-overlay" id="qrHostModal">
+    <div class="modal-card">
+      <div class="modal-title">ROOM CREATED</div>
+      <div style="font-size:12px; color:#9bb8be;">Friends can scan this QR to join directly</div>
+      <div class="qr-box" id="qrContainer"></div>
+      <div class="room-badge" id="modalRoomCode">AR99</div>
+      <button class="btn-create" id="btnEnterCreatedRoom" style="margin-top:0;">START MATCH</button>
+      <button class="btn-close-modal" id="btnCloseHostModal">CANCEL</button>
+    </div>
+  </div>
+
+  <!-- QR SCANNER MODAL -->
+  <div class="modal-overlay" id="qrScanModal">
+    <div class="modal-card">
+      <div class="modal-title">SCAN ROOM QR</div>
+      <div style="font-size:12px; color:#9bb8be;">Point camera at host's QR code</div>
+      <div id="qrReader"></div>
+      <div id="scanStatus" style="font-size:11px; color:var(--neon-cyan); min-height:16px;">Starting camera...</div>
+      <button class="btn-close-modal" id="btnCloseScanModal">CLOSE SCANNER</button>
+    </div>
   </div>
 
   <!-- Solo Floating Target -->
@@ -582,6 +664,7 @@
       <div style="display:flex; flex-direction:column; align-items:flex-end; gap:6px;">
         <button class="hud-box ai-pill" id="btnToggleAI">AI: LOADING...</button>
         <button class="btn-mini" id="btnSimHit">SIM HIT</button>
+        <button class="btn-mini" id="btnShowRoomQR">ROOM QR</button>
       </div>
     </div>
 
@@ -620,7 +703,8 @@
       aiEnabled: true,
       aiModel: null,
       aiLocked: false,
-      lastLockBeep: 0
+      lastLockBeep: 0,
+      timerStarted: false
     };
 
     const video = document.getElementById('cameraFeed');
@@ -633,7 +717,24 @@
     const soloTarget = document.getElementById('soloTarget');
     const btnToggleAI = document.getElementById('btnToggleAI');
 
-    // Web Audio API Sound Effects
+    const qrHostModal = document.getElementById('qrHostModal');
+    const qrScanModal = document.getElementById('qrScanModal');
+    let html5QrScanner = null;
+    let pendingRoomCode = '';
+
+    // Check URL parameter (?room=XXXX) for direct QR link join
+    window.addEventListener('DOMContentLoaded', () => {
+      const params = new URLSearchParams(window.location.search);
+      const urlRoom = params.get('room');
+      if (urlRoom) {
+        const cleanCode = urlRoom.trim().toUpperCase().slice(0, 6);
+        document.getElementById('roomCode').value = cleanCode;
+        document.getElementById('connStatus').textContent = `JOINING ${cleanCode}`;
+        setTimeout(() => launchGame(false, cleanCode), 500);
+      }
+    });
+
+    // Sound Effects
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     let audioCtx = null;
 
@@ -669,6 +770,71 @@
       let code = '';
       for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
       return code;
+    }
+
+    function showHostQR(code) {
+      pendingRoomCode = code;
+      document.getElementById('modalRoomCode').textContent = code;
+      const qrContainer = document.getElementById('qrContainer');
+      qrContainer.innerHTML = '';
+
+      const baseUrl = window.location.origin + window.location.pathname;
+      const joinUrl = `${baseUrl}?room=${encodeURIComponent(code)}`;
+
+      new QRCode(qrContainer, {
+        text: joinUrl,
+        width: 170,
+        height: 170,
+        colorDark: '#030a0d',
+        colorLight: '#ffffff',
+        correctLevel: QRCode.CorrectLevel.M
+      });
+
+      qrHostModal.style.display = 'flex';
+    }
+
+    async function openScanner() {
+      qrScanModal.style.display = 'flex';
+      document.getElementById('scanStatus').textContent = 'Starting rear camera...';
+
+      if (!html5QrScanner) {
+        html5QrScanner = new Html5Qrcode('qrReader');
+      }
+
+      try {
+        await html5QrScanner.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 200, height: 200 } },
+          async (decodedText) => {
+            let room = '';
+            try {
+              const url = new URL(decodedText);
+              room = (url.searchParams.get('room') || '').toUpperCase();
+            } catch {
+              room = decodedText.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+            }
+
+            if (room) {
+              document.getElementById('scanStatus').textContent = `JOINING ROOM ${room}...`;
+              await closeScanner();
+              launchGame(false, room);
+            }
+          },
+          () => {}
+        );
+        document.getElementById('scanStatus').textContent = 'Scanning...';
+      } catch (err) {
+        document.getElementById('scanStatus').textContent = 'Camera error. Allow permission or enter code.';
+      }
+    }
+
+    async function closeScanner() {
+      if (html5QrScanner) {
+        try {
+          await html5QrScanner.stop();
+        } catch {}
+      }
+      qrScanModal.style.display = 'none';
     }
 
     function addFeed(msg) {
@@ -827,6 +993,7 @@
       document.getElementById('hudName').textContent = state.name;
       document.getElementById('hudRoom').textContent = state.room;
       document.getElementById('lobby').style.display = 'none';
+      qrHostModal.style.display = 'none';
       document.getElementById('hud').style.display = 'block';
 
       if (isSolo) {
@@ -838,20 +1005,34 @@
       initAI();
       updateHUD();
 
-      setInterval(() => {
-        if (state.timeLeft > 0) {
-          state.timeLeft--;
-          updateHUD();
-        }
-      }, 1000);
+      if (!state.timerStarted) {
+        state.timerStarted = true;
+        setInterval(() => {
+          if (state.timeLeft > 0) {
+            state.timeLeft--;
+            updateHUD();
+          }
+        }, 1000);
+      }
     }
 
     // Lobby Buttons
     document.getElementById('btnCreateRoom').addEventListener('click', () => {
       const code = generateRoomCode();
       document.getElementById('roomCode').value = code;
-      launchGame(false, code);
+      showHostQR(code);
     });
+
+    document.getElementById('btnEnterCreatedRoom').addEventListener('click', () => {
+      launchGame(false, pendingRoomCode);
+    });
+
+    document.getElementById('btnCloseHostModal').addEventListener('click', () => {
+      qrHostModal.style.display = 'none';
+    });
+
+    document.getElementById('btnOpenScanner').addEventListener('click', openScanner);
+    document.getElementById('btnCloseScanModal').addEventListener('click', closeScanner);
 
     document.getElementById('btnJoinRoom').addEventListener('click', () => {
       const code = document.getElementById('roomCode').value.trim();
@@ -864,6 +1045,7 @@
     document.getElementById('btnFire').addEventListener('click', fire);
     document.getElementById('btnReload').addEventListener('click', reload);
     document.getElementById('btnSimHit').addEventListener('click', () => triggerHit('SIM-BOT'));
+    document.getElementById('btnShowRoomQR').addEventListener('click', () => showHostQR(state.room));
     soloTarget.addEventListener('click', () => {
       fire();
       triggerHit('DRONE');
